@@ -10,6 +10,18 @@ from sqlalchemy.orm import Session
 
 from app.database import engine, get_db, Base
 from app.models.security_event import SecurityEvent
+from pydantic import BaseModel
+
+from app.services.security_assistant import generate_security_advice
+
+class PacketInput(BaseModel):
+    source_ip: str
+    destination_ip: str
+    protocol: str
+    source_port: int | None = None
+    destination_port: int | None = None
+    packet_size: int
+
 
 app = FastAPI(
     title="SENTINEL-X",
@@ -143,3 +155,26 @@ def get_security_events(db: Session = Depends(get_db)):
     )
 
     return events
+
+@app.post("/assistant/explain")
+def assistant_explain(packet: PacketInput):
+
+    packet_data = packet.model_dump()
+
+    ids_result = detect_threat(packet_data)
+
+    threat_result = calculate_threat_score(
+        packet_data,
+        ids_result
+    )
+
+    advice = generate_security_advice(
+        threat_result,
+        ids_result
+    )
+
+    return {
+        "message": "Security analysis completed",
+        "analysis": threat_result,
+        "assistant_advice": advice
+    }
