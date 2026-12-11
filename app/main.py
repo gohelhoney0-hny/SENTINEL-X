@@ -4,6 +4,7 @@ from scapy.all import IP, TCP, UDP
 
 from app.services.network_monitor import analyze_packet
 from app.services.ids import detect_threat
+from app.services.threat_analyzer import calculate_threat_score
 
 app = FastAPI(
     title="SENTINEL-X",
@@ -60,4 +61,28 @@ def ids_test():
     return {
         "message": "IDS analysis completed",
         "result": result
+    }
+
+@app.get("/threat/analyze")
+def analyze_threat():
+
+    sample_packet = {
+        "source_ip": "192.168.1.10",
+        "destination_ip": "192.168.1.20",
+        "protocol": "TCP",
+        "source_port": 5000,
+        "destination_port": 4444,
+        "packet_size": 1500
+    }
+
+    ids_result = detect_threat(sample_packet)
+
+    threat_result = calculate_threat_score(
+        sample_packet,
+        ids_result
+    )
+
+    return {
+        "message": "Threat analysis completed",
+        "analysis": threat_result
     }
