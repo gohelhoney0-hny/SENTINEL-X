@@ -5,6 +5,11 @@ from scapy.all import IP, TCP, UDP
 from app.services.network_monitor import analyze_packet
 from app.services.ids import detect_threat
 from app.services.threat_analyzer import calculate_threat_score
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.database import engine, get_db, Base
+from app.models.security_event import SecurityEvent
 
 app = FastAPI(
     title="SENTINEL-X",
@@ -86,3 +91,55 @@ def analyze_threat():
         "message": "Threat analysis completed",
         "analysis": threat_result
     }
+
+Base.metadata.create_all(bind=engine)
+
+@app.post("/events/save")
+def save_security_event(db: Session = Depends(get_db)):
+
+    sample_packet = {
+        "source_ip": "192.168.1.10",
+        "destination_ip": "192.168.1.20",
+        "protocol": "TCP",
+        "source_port": 5000,
+        "destination_port": 4444,
+        "packet_size": 1500
+    }
+
+    ids_result = detect_threat(sample_packet)
+
+    threat_result = calculate_threat_score(
+        sample_packet,
+        ids_result
+    )
+
+    event = SecurityEvent(
+        source_ip=threat_result["source_ip"],
+        destination_ip=threat_result["destination_ip"],
+        risk_score=threat_result["risk_score"],
+        risk_level=threat_result["risk_level"],
+        threat_detected=str(threat_result["threat_detected"])
+    )
+
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+
+    return {
+        "message": "Security event saved successfully",
+        "event_id": event.id,
+        "risk_score": event.risk_score,
+        "risk_level": event.risk_level
+    }
+
+
+@app.get("/events")
+def get_security_events(db: Session = Depends(get_db)):
+
+    events = (
+        db.query(SecurityEvent)
+        .order_by(SecurityEvent.id.desc())
+        .all()
+    )
+
+    return events
